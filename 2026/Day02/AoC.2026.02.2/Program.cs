@@ -1,49 +1,16 @@
 ﻿using AoC._2026_02_2;
-int distanceTraveled = 0;
-Waypoint currentWaypoint = Waypoint.Red;
-IEnumerable<Waypoint> waypoints = Rearrange(File.ReadAllText("input.txt").Select(CharToWaypoint));
-foreach (Waypoint waypoint in waypoints)
-{
-    int distance = (waypoint - currentWaypoint);
-    if (distance <= 0)
-    {
-        distance += 6;
-    }
-    distanceTraveled += distance;
-    currentWaypoint = waypoint;
-}
-Console.WriteLine(distanceTraveled);
 
-IEnumerable<Waypoint> Rearrange(IEnumerable<Waypoint> waypoints)
-{
-    Dictionary<Waypoint, int> waypointCounts = waypoints.GroupBy(w => w).ToDictionary(g => g.Key, g => g.Count());
-    IEnumerable<Waypoint> result = Enumerable.Empty<Waypoint>();
-    if(waypointCounts.TryGetValue(Waypoint.Red, out int redCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Red, redCount));
-    }
-    if(waypointCounts.TryGetValue(Waypoint.Violet, out int violetCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Violet, violetCount));
-    }
-    if(waypointCounts.TryGetValue(Waypoint.Blue, out int blueCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Blue, blueCount));
-    }
-    if(waypointCounts.TryGetValue(Waypoint.Green, out int greenCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Green, greenCount));
-    }
-    if(waypointCounts.TryGetValue(Waypoint.Yellow, out int yellowCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Yellow, yellowCount));
-    }
-    if(waypointCounts.TryGetValue(Waypoint.Orange, out int orangeCount))
-    {
-        result = result.Concat(Enumerable.Repeat(Waypoint.Orange, orangeCount));
-    }
-    return result;
-}
+Waypoint[] preferredOrder = [Waypoint.Red, Waypoint.Violet, Waypoint.Blue, Waypoint.Green, Waypoint.Yellow, Waypoint.Orange];
+Dictionary<Waypoint, int> waypointCounts = File.ReadAllText("input.txt").Select(CharToWaypoint).GroupBy(w => w).ToDictionary(g => g.Key, g => g.Count());
+Console.WriteLine(
+    preferredOrder
+        .Aggregate<Waypoint, (Waypoint previous, int distance)>(
+              new(Waypoint.Red, 0)
+            , (current, waypoint) => 
+                waypointCounts.TryGetValue(waypoint, out int count) && count > 0 
+                    ? new(waypoint, current.distance + ((waypoint + 5 - current.previous) % 6) + 1 + (count -1) * 6) 
+                    : current)
+        .distance);
 
 Waypoint CharToWaypoint(char c) => c switch
 {
@@ -55,3 +22,4 @@ Waypoint CharToWaypoint(char c) => c switch
     'v' => Waypoint.Violet,
     _ => throw new ArgumentException($"Invalid waypoint character: {c}")
 };
+

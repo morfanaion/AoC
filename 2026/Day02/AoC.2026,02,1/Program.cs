@@ -1,17 +1,13 @@
 ﻿using AoC._2026_02_1;
-int distanceTraveled = 0;
-Waypoint currentWaypoint = Waypoint.Red;
-foreach(Waypoint waypoint in File.ReadAllText("input.txt").Select(CharToWaypoint))
-{
-    int distance = (waypoint - currentWaypoint);
-    if(distance <= 0)
-    {
-        distance += 6;
-    }
-    distanceTraveled += distance;
-    currentWaypoint = waypoint;
-}
-Console.WriteLine(distanceTraveled);
+
+Console.WriteLine(
+    File
+    .ReadAllText("input.txt")
+    .Select(CharToWaypoint)
+    .Aggregate<Waypoint, (Waypoint previous, int distance)>(
+          new(Waypoint.Red, 0)
+        , (current, waypoint) => 
+            new(waypoint, current.distance + ((waypoint + 5 - current.previous) % 6) + 1)).distance);
 
 Waypoint CharToWaypoint(char c) => c switch
 {
@@ -23,3 +19,4 @@ Waypoint CharToWaypoint(char c) => c switch
     'v' => Waypoint.Violet,
     _ => throw new ArgumentException($"Invalid waypoint character: {c}")
 };
+
