@@ -1,6 +1,9 @@
 ﻿using AoC._2026._04._1;
+using System.Diagnostics;
 
 int totalNumInstructions = 0;
+Stopwatch sw = new();
+sw.Start();
 foreach (Color[] barcode in File.ReadAllLines("input.txt").Select(line => line.Select(CharToColor).ToArray()))
 {
     Dictionary<Color, List<int>> colorPositions = new Dictionary<Color, List<int>>();
@@ -18,9 +21,9 @@ foreach (Color[] barcode in File.ReadAllLines("input.txt").Select(line => line.S
     }
     if (colorPositions.Count == 0)
     {
-        colorPositions[Color.Red] = new List<int>();
+        totalNumInstructions += 1;
+        continue;
     }
-    bool patternDone = false;
     for (int patternLength = colorPositions.Count; patternLength <= barcode.Length; patternLength++)
     {
         Color[] pattern = Enumerable.Repeat(Color.Unknown, patternLength).ToArray();
@@ -45,11 +48,12 @@ foreach (Color[] barcode in File.ReadAllLines("input.txt").Select(line => line.S
         if ((patternHolds))
         {
             totalNumInstructions += patternLength;
-            patternDone = true;
             break;
         }
     }
 }
+sw.Stop();
+Console.WriteLine($"Time: {sw.ElapsedMilliseconds} ms");
 Console.WriteLine(totalNumInstructions);
 
 

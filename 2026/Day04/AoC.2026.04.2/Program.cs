@@ -1,5 +1,7 @@
 ﻿using AoC._2026._04._2;
-
+using System.Diagnostics;
+Stopwatch sw = new();
+sw.Start();
 Color[] barcode = string.Join("", File.ReadAllLines("input.txt")).Select(CharToColor).ToArray();
 Dictionary<Color, List<int>> colorPositions = new Dictionary<Color, List<int>>();
 for (int i = 0; i < barcode.Length; i++)
@@ -14,11 +16,12 @@ for (int i = 0; i < barcode.Length; i++)
     }
     colorPositions[barcode[i]].Add(i);
 }
+bool patternDone = false;
 if (colorPositions.Count == 0)
 {
-    colorPositions[Color.Red] = new List<int>();
+    Console.WriteLine(1);
+    patternDone = true;
 }
- bool patternDone = false;
 for (int patternLength = colorPositions.Count; patternLength <= barcode.Length; patternLength++)
 {
     Color[] pattern = Enumerable.Repeat(Color.Unknown, patternLength).ToArray();
@@ -51,7 +54,8 @@ if (!patternDone)
 {
     Console.WriteLine("No pattern found");
 }
-
+sw.Stop();
+Console.WriteLine($"Time: {sw.ElapsedMilliseconds} ms");
 
 Color CharToColor(char c)
 {
