@@ -26,7 +26,7 @@ foreach (Color[] barcode in File.ReadAllLines("input.txt").Select(line => line.S
     }
     for (int patternLength = colorPositions.Count; patternLength <= barcode.Length; patternLength++)
     {
-        Color[] pattern = Enumerable.Repeat(Color.Unknown, patternLength).ToArray();
+        Color[] pattern = new Color[patternLength];
         bool patternHolds = true;
         foreach (Color color in colorPositions.Keys)
         {

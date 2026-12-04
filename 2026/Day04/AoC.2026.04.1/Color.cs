@@ -2,12 +2,12 @@
 {
     internal enum Color
     {
+        Unknown,
         Red,
         Orange,
         Yellow,
         Green,
         Blue,
-        Violet,
-        Unknown
+        Violet        
     }
 }

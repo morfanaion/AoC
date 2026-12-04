@@ -24,7 +24,7 @@ if (colorPositions.Count == 0)
 }
 for (int patternLength = colorPositions.Count; patternLength <= barcode.Length; patternLength++)
 {
-    Color[] pattern = Enumerable.Repeat(Color.Unknown, patternLength).ToArray();
+    Color[] pattern = new Color[patternLength];
     bool patternHolds = true;
     foreach (Color color in colorPositions.Keys)
     {
