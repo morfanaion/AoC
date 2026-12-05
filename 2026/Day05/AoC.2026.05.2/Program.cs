@@ -44,24 +44,20 @@ foreach (string buttonDefinition in File.ReadAllText("input.txt").Split(' '))
     }
 }
 
-List<int> result = [0];
-List<int> numbersToTry = [0];
-List<int> newNumbersFound = new List<int>();
+List<int> result = new List<int> { 0 };
+Queue<int> numbersToTry = new Queue<int>();
+numbersToTry.Enqueue(0);
 while(numbersToTry.Count > 0)
 {
+    int numberToTry = numbersToTry.Dequeue();
     foreach (IButton button in buttons)
     {
-        foreach (int number in numbersToTry)
+        int pressReult = button.Press(numberToTry);
+        if (!result.Contains(pressReult))
         {
-            int pressReult = button.Press(number);
-            if (!result.Contains(pressReult))
-            {
-                result.Add(pressReult); 
-                newNumbersFound.Add(pressReult);
-            }
+            result.Add(pressReult); 
+            numbersToTry.Enqueue(pressReult);
         }
     }
-    numbersToTry = newNumbersFound;
-    newNumbersFound = new List<int>();
 }
 Console.WriteLine(result.Sum());
