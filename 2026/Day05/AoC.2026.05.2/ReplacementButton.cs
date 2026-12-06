@@ -13,7 +13,12 @@
         {
             string temp = currentValue.ToString();
             temp = temp.Replace(_valueToReplace, _replacementValue);
-            return int.Parse(temp);
+            int result = int.Parse(temp);
+            if(result > 9999)
+            {
+                return currentValue;
+            }
+            return result;
         }
     }
 }

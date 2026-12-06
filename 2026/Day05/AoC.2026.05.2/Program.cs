@@ -44,7 +44,7 @@ foreach (string buttonDefinition in File.ReadAllText("input.txt").Split(' '))
     }
 }
 
-List<int> result = new List<int> { 0 };
+HashSet<int> result = new HashSet<int> { 0 };
 Queue<int> numbersToTry = new Queue<int>();
 numbersToTry.Enqueue(0);
 while(numbersToTry.Count > 0)
@@ -53,11 +53,11 @@ while(numbersToTry.Count > 0)
     foreach (IButton button in buttons)
     {
         int pressReult = button.Press(numberToTry);
-        if (!result.Contains(pressReult))
+        if (result.Add(pressReult))
         {
-            result.Add(pressReult); 
             numbersToTry.Enqueue(pressReult);
         }
     }
 }
+Console.WriteLine("Found " + result.Count + " unique numbers.");
 Console.WriteLine(result.Sum());
