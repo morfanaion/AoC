@@ -1,18 +1,27 @@
-﻿using System.Text;
+﻿string[] input = File.ReadAllLines("input.txt");
 
-string[] input = File.ReadAllLines("input.txt");
 string seed = input[0].Substring(6);
-int passwordStart = int.Parse(input[1].Substring(16));
-int passwordLength = int.Parse(input[2].Substring(17));
-int originalSeedLength = seed.Length;
-int step = 1;
-while (seed.Length < passwordStart + passwordLength)
+long passwordStart = long.Parse(input[1].Substring(16)) + 100000000000000;
+long passwordLength = long.Parse(input[2].Substring(17));
+
+long originalSeedLength = seed.Length;
+
+char[] password = new char[passwordLength];
+for(long idx = passwordStart - 1; idx < passwordStart + passwordLength - 1; idx++)
 {
-    string toAppend = string.Join("", seed.Substring(step - 1, step).Reverse());
-    seed = seed + toAppend;
-    step++;
+    long targetIdx = idx;
+    while (targetIdx >= originalSeedLength)
+    {
+        targetIdx = GetPreviousIndex(targetIdx, originalSeedLength);
+        
+    }
+    password[idx - (passwordStart - 1)] = seed[(int)targetIdx];
 }
-step--;
-Console.WriteLine(step);
-int stepWherePasswordReachesLength = (int)((-1 + Math.Sqrt(1 + 8 * (passwordStart + passwordLength - originalSeedLength))) / 2);
-Console.WriteLine(stepWherePasswordReachesLength);
+Console.WriteLine(string.Join("", password));
+
+long GetPreviousIndex(long currentIndex, long seedLength)
+{
+    long stepWherePasswordReachesLength = (long)Math.Ceiling((-1 + Math.Sqrt(1 + 8 * (currentIndex - seedLength + 1))) / 2);
+    long previousLength = seedLength + (stepWherePasswordReachesLength - 1) * stepWherePasswordReachesLength / 2;
+    return previousLength + 2 * stepWherePasswordReachesLength - 2 - currentIndex;
+}
