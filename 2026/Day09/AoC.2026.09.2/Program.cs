@@ -5,7 +5,7 @@ char[][] mainboard = File.ReadAllLines("input.txt").Select(line => line.ToArray(
 HashSet<(int x, int y)> nodesToRevisit = new HashSet<(int x, int y)>();
 for (int y = 0; y < mainboard.Length; y++)
 {
-    for (int x = 0; x < mainboard.Length; x++)
+    for (int x = 0; x < mainboard[y].Length; x++)
     {
         if (mainboard[y][x] != '.')
         {
