@@ -1,18 +1,29 @@
 ﻿using AoC._2026._09._1;
 
-char[][] mainboard = File.ReadAllLines("input.txt").Select(line => line.ToArray()).ToArray();
+string[] input = File.ReadAllLines("input.txt");
+int lengthY = input.Length;
+int lengthX = input[0].Length;
+char[] mainboard = input.SelectMany(str => str).ToArray();
+
+const char BottomRightCorner = 'F';
+const char BottomLeftCorner = '7';
+const char TopLeftCorner = 'J';
+const char TopRightCorner = 'L';
+const char TopBottomStraight = '|';
+const char LeftRightStraight = '-';
+const char Damaged = '.';
 
 HashSet<(int x, int y)> nodesToRevisit = new HashSet<(int x, int y)>();
-for(int y = 0; y < mainboard.Length; y++)
+for (int y = 0; y < lengthY; y++)
 {
-    for(int x = 0; x < mainboard[y].Length; x++)
+    for (int x = 0; x < lengthX; x++)
     {
-        if (mainboard[y][x] != '.')
+        if (mainboard[x + y * lengthX] != Damaged)
         {
             continue;
         }
         (ConnectionDirection required, ConnectionDirection possible) = GetDirectionsForDamaged(x, y);
-        if(FixTraceInitialRun(required, x, y))
+        if (FixTraceInitialRun(required, x, y))
         {
             continue;
         }
@@ -20,11 +31,11 @@ for(int y = 0; y < mainboard.Length; y++)
     }
 }
 
-while(nodesToRevisit.Count > 0)
+while (nodesToRevisit.Count > 0)
 {
     (int x, int y) = nodesToRevisit.First();
     nodesToRevisit.Remove((x, y));
-    if (mainboard[y][x] != '.')
+    if (mainboard[x + y * lengthX] != Damaged)
     {
         continue;
     }
@@ -35,7 +46,6 @@ while(nodesToRevisit.Count > 0)
     }
     FixTrace(possible, x, y);
 }
-
 PrintCost();
 
 bool FixTraceInitialRun(ConnectionDirection direction, int x, int y)
@@ -44,24 +54,24 @@ bool FixTraceInitialRun(ConnectionDirection direction, int x, int y)
     switch (direction)
     {
         case ConnectionDirection.TopRight:
-            mainboard[y][x] = 'L';
+            mainboard[x + y * lengthX] = TopRightCorner;
             break;
         case ConnectionDirection.TopLeft:
-            mainboard[y][x] = 'J';
+            mainboard[x + y * lengthX] = TopLeftCorner;
             break;
         case ConnectionDirection.BottomRight:
-            mainboard[y][x] = 'F';
+            mainboard[x + y * lengthX] = BottomRightCorner;
             break;
         case ConnectionDirection.BottomLeft:
-            mainboard[y][x] = '7';
+            mainboard[x + y * lengthX] = BottomLeftCorner;
             break;
         case ConnectionDirection.TopBottom:
-            mainboard[y][x] = '|';
+            mainboard[x + y * lengthX] = TopBottomStraight;
             break;
         case ConnectionDirection.LeftRight:
-            mainboard[y][x] = '-';
+            mainboard[x + y * lengthX] = LeftRightStraight;
             break;
-        default: 
+        default:
             return false;
     }
     if (y > 0)
@@ -81,22 +91,22 @@ bool FixTrace(ConnectionDirection direction, int x, int y)
     switch (direction)
     {
         case ConnectionDirection.TopRight:
-            mainboard[y][x] = 'L';
+            mainboard[x + y * lengthX] = TopRightCorner;
             break;
         case ConnectionDirection.TopLeft:
-            mainboard[y][x] = 'J';
+            mainboard[x + y * lengthX] = TopLeftCorner;
             break;
         case ConnectionDirection.BottomRight:
-            mainboard[y][x] = 'F';
+            mainboard[x + y * lengthX] = BottomRightCorner;
             break;
         case ConnectionDirection.BottomLeft:
-            mainboard[y][x] = '7';
+            mainboard[x + y * lengthX] = BottomLeftCorner;
             break;
         case ConnectionDirection.TopBottom:
-            mainboard[y][x] = '|';
+            mainboard[x + y * lengthX] = TopBottomStraight;
             break;
         case ConnectionDirection.LeftRight:
-            mainboard[y][x] = '-';
+            mainboard[x + y * lengthX] = LeftRightStraight;
             break;
         default:
             return false;
@@ -105,7 +115,7 @@ bool FixTrace(ConnectionDirection direction, int x, int y)
     {
         nodesToRevisit.Add((x, y - 1));
     }
-    if (y < mainboard.Length - 1)
+    if (y < lengthY - 1)
     {
         nodesToRevisit.Add((x, y + 1));
     }
@@ -113,14 +123,12 @@ bool FixTrace(ConnectionDirection direction, int x, int y)
     {
         nodesToRevisit.Add((x - 1, y));
     }
-    if (x < mainboard[y].Length - 1)
+    if (x < lengthX - 1)
     {
         nodesToRevisit.Add((x + 1, y));
     }
     return true;
 }
-
-
 
 (ConnectionDirection required, ConnectionDirection possible) GetDirectionsForDamaged(int x, int y)
 {
@@ -128,60 +136,60 @@ bool FixTrace(ConnectionDirection direction, int x, int y)
     ConnectionDirection possible = ConnectionDirection.None;
     if (x > 0)
     {
-        switch (mainboard[y][x - 1])
+        switch (mainboard[x - 1 + (y) * lengthX])
         {
-            case '-':
-            case 'F':
-            case 'L':
+            case LeftRightStraight:
+            case BottomRightCorner:
+            case TopRightCorner:
                 required |= ConnectionDirection.Left;
                 possible |= ConnectionDirection.Left;
                 break;
-            case '.':
+            case Damaged:
                 possible |= ConnectionDirection.Left;
                 break;
         }
     }
-    if (x < mainboard[y].Length - 1)
+    if (x < lengthX - 1)
     {
-        switch (mainboard[y][x + 1])
+        switch (mainboard[x + 1 + (y) * lengthX])
         {
-            case '-':
-            case '7':
-            case 'J':
+            case LeftRightStraight:
+            case BottomLeftCorner:
+            case TopLeftCorner:
                 required |= ConnectionDirection.Right;
                 possible |= ConnectionDirection.Right;
                 break;
-            case '.':
+            case Damaged:
                 possible |= ConnectionDirection.Right;
                 break;
         }
     }
     if (y > 0)
     {
-        switch (mainboard[y - 1][x])
+        switch (mainboard[x + (y - 1) * lengthX])
         {
-            case '|':
-            case 'F':
-            case '7':
+            case TopBottomStraight:
+            case BottomRightCorner:
+            case BottomLeftCorner:
                 required |= ConnectionDirection.Top;
                 possible |= ConnectionDirection.Top;
                 break;
-            case '.':
+            case Damaged:
                 possible |= ConnectionDirection.Top;
                 break;
         }
     }
-    if (y < mainboard.Length - 1)
+    if (y < lengthY - 1)
     {
-        switch (mainboard[y + 1][x])
+        switch (mainboard[x + (y + 1) * lengthX])
         {
-            case '|':
-            case 'L':
-            case 'J':
+            case TopBottomStraight:
+            case TopRightCorner:
+            case TopLeftCorner:
                 required |= ConnectionDirection.Bottom;
                 possible |= ConnectionDirection.Bottom;
                 break;
-            case '.':
+            case Damaged:
                 possible |= ConnectionDirection.Bottom;
                 break;
         }
@@ -189,21 +197,22 @@ bool FixTrace(ConnectionDirection direction, int x, int y)
     return (required, possible);
 }
 
+
 void PrintCost()
 {
     long printCost = 0;
-    for (int y = 0; y < mainboard.Length; y++)
+    for (int y = 0; y < lengthY; y++)
     {
-        for (int x = 0; x < mainboard[y].Length; x++)
+        for (int x = 0; x < lengthX; x++)
         {
-            long basePrintTime = mainboard[y][x] switch
+            long basePrintTime = mainboard[x + y * lengthX] switch
             {
-                '|' => 2,
-                '-' => 3,
-                'F' => 5,
-                '7' => 7,
-                'L' => 11,
-                'J' => 13,
+                TopBottomStraight => 2,
+                LeftRightStraight => 3,
+                BottomRightCorner => 5,
+                BottomLeftCorner => 7,
+                TopRightCorner => 11,
+                TopLeftCorner => 13,
                 _ => 0
             };
             if (basePrintTime == 0)
