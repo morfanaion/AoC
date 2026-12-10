@@ -1,523 +1,376 @@
 ﻿using AoC._2026._09._2;
-using System.Reflection.Metadata.Ecma335;
 
 string[] input = File.ReadAllLines("input.txt");
-int lengthY = input.Length;
-int lengthX = input[0].Length;
-char[] mainboard = input.SelectMany(str => str).ToArray();
-
-const char BottomRightCorner = 'F';
-const char BottomLeftCorner = '7';
-const char TopLeftCorner = 'J';
-const char TopRightCorner = 'L';
-const char TopBottomStraight = '|';
-const char LeftRightStraight = '-';
-const char Damaged = '.';
-
-int damagedTraces = 0;
-HashSet<(int x, int y)> nodesToRevisit = new HashSet<(int x, int y)>();
-for (int y = 0; y < lengthY; y++)
+BoardLocation.TheBoard = new BoardLocation[input.Length][];
+for (int y = 0; y < input.Length; y++)
 {
-    for (int x = 0; x < lengthX; x++)
+    BoardLocation.TheBoard[y] = new BoardLocation[input[y].Length];
+    for (int x = 0; x < input[y].Length; x++)
     {
-        if (mainboard[x + y * lengthX] != Damaged)
+        BoardLocation.TheBoard[y][x] = new BoardLocation(input[y][x], x, y);
+    }
+}
+foreach (BoardLocation location in BoardLocation.TheBoard.SelectMany(row => row).Where(l => l.Set))
+{
+    location.RequiredConnections = location.AvailableConnections;
+}
+
+Queue<BoardLocation> queue = new Queue<BoardLocation>();
+EliminateBorders();
+AddInitialToQueue();
+
+while (queue.Count > 0)
+{
+    HandleQueue(queue);
+    PreventLoops(queue);
+}
+
+PrintBoard();
+
+Console.WriteLine(BoardLocation.TheBoard.SelectMany(row => row).Sum(location => location.PrintCost));
+
+void PreventLoops(Queue<BoardLocation> queue)
+{
+    List<BoardLocation> traceNodes = BoardLocation.TheBoard
+        .SelectMany(row => row)
+        .Where(IsActiveTraceNode)
+        .ToList();
+
+    if (traceNodes.Count == 0)
+    {
+        return;
+    }
+
+    Dictionary<BoardLocation, int> componentByNode = BuildComponents(traceNodes);
+    List<BoardLocation> looseEnds = traceNodes
+        .Where(n => GetRequiredTraceNeighbours(n).Count == 1)
+        .ToList();
+
+    // Finale sluiting: precies 2 losse eindjes die buren zijn.
+    if (looseEnds.Count == 2 &&
+        componentByNode[looseEnds[0]] == componentByNode[looseEnds[1]] &&
+        TryGetNeighbourDirections(looseEnds[0], looseEnds[1], out ConnectionDirection aToB, out ConnectionDirection bToA))
+    {
+        looseEnds[0].AddRequired(aToB);
+        looseEnds[1].AddRequired(bToA);
+        queue.Enqueue(looseEnds[0]);
+        queue.Enqueue(looseEnds[1]);
+        return;
+    }
+
+    // Premature loops verbieden binnen dezelfde component.
+    foreach (IGrouping<int, BoardLocation> componentEnds in looseEnds.GroupBy(n => componentByNode[n]))
+    {
+        BoardLocation[] ends = componentEnds.ToArray();
+        for (int i = 0; i < ends.Length; i++)
+        {
+            for (int j = i + 1; j < ends.Length; j++)
+            {
+                BoardLocation a = ends[i];
+                BoardLocation b = ends[j];
+
+                if (!TryGetNeighbourDirections(a, b, out ConnectionDirection fromA, out ConnectionDirection fromB))
+                {
+                    continue;
+                }
+
+                bool changed = false;
+
+                if (HasDirection(a.AvailableConnections, fromA) && !HasDirection(a.RequiredConnections, fromA))
+                {
+                    a.RemoveAvailable(fromA);
+                    changed = true;
+                }
+
+                if (HasDirection(b.AvailableConnections, fromB) && !HasDirection(b.RequiredConnections, fromB))
+                {
+                    b.RemoveAvailable(fromB);
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    queue.Enqueue(a);
+                    queue.Enqueue(b);
+                }
+            }
+        }
+    }
+}
+
+Dictionary<BoardLocation, int> BuildComponents(List<BoardLocation> traceNodes)
+{
+    Dictionary<BoardLocation, int> componentByNode = [];
+    int nextComponentId = 0;
+
+    foreach (BoardLocation start in traceNodes)
+    {
+        if (componentByNode.ContainsKey(start))
         {
             continue;
         }
-        (ConnectionDirection required, ConnectionDirection possible) = GetDirectionsForDamaged(x, y);
-        if (FixTraceInitialRun(required, x, y))
+
+        Queue<BoardLocation> bfs = new();
+        bfs.Enqueue(start);
+        componentByNode[start] = nextComponentId;
+
+        while (bfs.Count > 0)
+        {
+            BoardLocation current = bfs.Dequeue();
+            foreach (BoardLocation neighbour in GetRequiredTraceNeighbours(current))
+            {
+                if (componentByNode.ContainsKey(neighbour))
+                {
+                    continue;
+                }
+
+                componentByNode[neighbour] = nextComponentId;
+                bfs.Enqueue(neighbour);
+            }
+        }
+
+        nextComponentId++;
+    }
+
+    return componentByNode;
+}
+
+List<BoardLocation> GetRequiredTraceNeighbours(BoardLocation location)
+{
+    List<BoardLocation> result = [];
+
+    foreach ((ConnectionDirection direction, int dx, int dy) in CardinalDirections())
+    {
+        if (!HasDirection(location.RequiredConnections, direction))
         {
             continue;
         }
-        if(FixTraceInitialRun(possible, x, y))
+
+        int nx = location.X + dx;
+        int ny = location.Y + dy;
+        if (ny < 0 || ny >= BoardLocation.TheBoard.Length || nx < 0 || nx >= BoardLocation.TheBoard[ny].Length)
         {
             continue;
         }
-        damagedTraces++;
+
+        BoardLocation other = BoardLocation.TheBoard[ny][nx];
+        if (!IsActiveTraceNode(other))
+        {
+            continue;
+        }
+
+        ConnectionDirection opposite = Opposite(direction);
+        if (!HasDirection(other.RequiredConnections, opposite))
+        {
+            continue;
+        }
+
+        result.Add(other);
     }
+
+    return result;
 }
 
-while (nodesToRevisit.Count > 0)
+static IEnumerable<(ConnectionDirection direction, int dx, int dy)> CardinalDirections()
 {
-    (int x, int y) = nodesToRevisit.First();
-    nodesToRevisit.Remove((x, y));
-    if (mainboard[x + y * lengthX] != Damaged)
-    {
-        continue;
-    }
-    (ConnectionDirection required, ConnectionDirection possible) = GetDirectionsForDamaged(x, y);
-    if (FixTrace(required, x, y))
-    {
-        damagedTraces--;
-        continue;
-    }
-    if (FixTrace(possible, x, y))
-    {
-        damagedTraces--;
-        continue;
-    }
+    yield return (ConnectionDirection.Top, 0, -1);
+    yield return (ConnectionDirection.Right, 1, 0);
+    yield return (ConnectionDirection.Bottom, 0, 1);
+    yield return (ConnectionDirection.Left, -1, 0);
 }
 
-int repairedTraces = 0;
-DecisionPoint?[] history = new DecisionPoint?[damagedTraces];
-int indexOfFirstBottomRightCorner = mainboard.IndexOf(BottomRightCorner);
-int startX = indexOfFirstBottomRightCorner % lengthX;
-int startY = indexOfFirstBottomRightCorner / lengthX;
-int currentX = startX;
-int currentY = startY;
-ConnectionDirection facing = ConnectionDirection.Top;
-char[] currentBoardState = Enumerable.Repeat(Damaged, mainboard.Length).ToArray();
-currentBoardState[currentX + currentY * lengthX] = mainboard[currentX + currentY * lengthX];
-for (int i = 0; i < mainboard.Length; i++)
+static ConnectionDirection Opposite(ConnectionDirection direction) => direction switch
 {
-    if (mainboard[i] == '#')
-    {
-        currentBoardState[i] = '#';
-    }
-}
-while (repairedTraces < damagedTraces)
+    ConnectionDirection.Top => ConnectionDirection.Bottom,
+    ConnectionDirection.Right => ConnectionDirection.Left,
+    ConnectionDirection.Bottom => ConnectionDirection.Top,
+    ConnectionDirection.Left => ConnectionDirection.Right,
+    _ => ConnectionDirection.None
+};
+
+static bool HasDirection(ConnectionDirection value, ConnectionDirection direction) =>
+    (value & direction) == direction;
+
+static bool TryGetNeighbourDirections(
+    BoardLocation a,
+    BoardLocation b,
+    out ConnectionDirection fromA,
+    out ConnectionDirection fromB)
 {
-    while (mainboard[currentX + currentY * lengthX] != Damaged)
-    {
-        facing = GetOtherDirectionForTrace(mainboard[currentX + currentY * lengthX], facing);
-        switch (facing)
-        {
-            case ConnectionDirection.Top:
-                currentY--;
-                break;
-            case ConnectionDirection.Bottom:
-                currentY++;
-                break;
-            case ConnectionDirection.Left:
-                currentX--;
-                break;
-            case ConnectionDirection.Right:
-                currentX++;
-                break;
-        }
-        if (currentX == startX && currentY == startY)
-        {
-            Console.WriteLine($"Revert for early completion, while at {repairedTraces} repaired traces");
-            // if we get here, we've completed the loop without filling all traces. Here we will trace back to the last decision that has options left, place that option and move on
-            if (!Revert())
-            {
-                return;
-            }
-        }
-        currentBoardState[currentX + currentY * lengthX] = mainboard[currentX + currentY * lengthX];
-    }
-    (ConnectionDirection required, ConnectionDirection possible) = GetDirectionsForDamaged(currentX, currentY);
-    bool placed = false;
-    switch (required)
-    {
-        case ConnectionDirection.BottomRight:
-        case ConnectionDirection.BottomLeft:
-        case ConnectionDirection.TopRight:
-        case ConnectionDirection.TopLeft:
-        case ConnectionDirection.TopBottom:
-        case ConnectionDirection.LeftRight:
-            history[repairedTraces] = CreateDecisionPoint(currentX, currentY, [], currentBoardState, facing);
-            char repairedTrace = GetOptionsForDirection(required, facing).Single();
-            currentBoardState[currentX + currentY * lengthX] = repairedTrace;
-            mainboard[currentX + currentY * lengthX] = repairedTrace;
-            repairedTraces++;
-            placed = true;
-            break;
-    }
-    if (!placed)
-    {
-        char[] options = GetOptionsForDirection(possible, facing);
-        if (options.Length != 0)
-        {
-            char firstOption = options[0];
-            history[repairedTraces] = CreateDecisionPoint(currentX, currentY, new Queue<char>(options.Skip(1)), currentBoardState, facing);
-            currentBoardState[currentX + currentY * lengthX] = firstOption;
-            mainboard[currentX + currentY * lengthX] = firstOption;
-            repairedTraces++;
-            placed = true;
-        }
-    }
-    if(!placed)
-    {
-        Console.WriteLine($"Revert for inability to place, while at {repairedTraces} repaired traces");
-        if (!Revert())
-        {
-            return;
-        }
-    }
-    if (currentBoardState[startX + (startY + 1) * lengthX] == Damaged)
-    {
-        HashSet<(int x, int y)> bloodFillQueue = [(startX, startY + 1)];
-        char[] bloodFillBoard = currentBoardState.ToArray();
-        while(bloodFillQueue.Count > 0)
-        {
-            (int x, int y) = bloodFillQueue.First();
-            bloodFillQueue.Remove((x, y));
-            bloodFillBoard[x + y * lengthX] = 'B';
-            if (x > 0 && bloodFillBoard[x - 1 + y * lengthX] == Damaged)
-            {
-                bloodFillQueue.Add((x - 1, y));
-            }
-            if(x < lengthX - 1 && bloodFillBoard[x + 1 + y * lengthX] == Damaged)
-            {
-                bloodFillQueue.Add((x + 1, y));
-            }
-            if (y > 0 && bloodFillBoard[x + (y - 1) * lengthX] == Damaged)
-            {
-                bloodFillQueue.Add((x, y - 1));
-            }
-            if (y < lengthY - 1 && bloodFillBoard[x + (y + 1) * lengthX] == Damaged)
-            {
-                bloodFillQueue.Add((x, y + 1));
-            }
-        }
-        if(bloodFillBoard.Any(c => c == Damaged))
-        {
-            Console.WriteLine($"Revert because of failed bloodfill, while at {repairedTraces} repaired traces");
-            if (!Revert())
-            {
-                return;
-            }
-        }
-    }
-}
+    fromA = ConnectionDirection.None;
+    fromB = ConnectionDirection.None;
 
-for (int y = 0; y < lengthY; y++)
-{
-    Console.WriteLine(string.Join("", mainboard.Skip(y * lengthX).Take(lengthX)));
-}
-
-PrintCost();
-Console.WriteLine(damagedTraces);
-
-
-bool Revert()
-{
-    while (repairedTraces > 0)
+    if (a.X == b.X)
     {
-        repairedTraces--;
-        DecisionPoint decisionPoint = history[repairedTraces]!;
-        if (decisionPoint.RemainingOptions.Count > 0)
+        if (a.Y - b.Y == 1)
         {
-            facing = decisionPoint.InitialDirection;
-            currentX = decisionPoint.X;
-            currentY = decisionPoint.Y;
-            currentBoardState = decisionPoint.StateBeforeDecision.ToArray();
-            char nextOption = decisionPoint.RemainingOptions.Dequeue();
-            currentBoardState[currentX + currentY * lengthX] = nextOption;
-            mainboard[currentX + currentY * lengthX] = nextOption;
-            repairedTraces++;
-            break;
+            fromA = ConnectionDirection.Top;
+            fromB = ConnectionDirection.Bottom;
+            return true;
         }
-        else
+
+        if (a.Y - b.Y == -1)
         {
-            mainboard[decisionPoint.X + decisionPoint.Y * lengthX] = Damaged;
+            fromA = ConnectionDirection.Bottom;
+            fromB = ConnectionDirection.Top;
+            return true;
         }
-    }
-    if (repairedTraces == 0)
-    {
-        Console.WriteLine("No solutions");
+
         return false;
     }
-    return true;
-}
-char[] GetOptionsForDirection(ConnectionDirection direction, ConnectionDirection facing)
-{
-    switch(facing)
-    {
-        case ConnectionDirection.Top:
-            switch(direction)
-            {
-                case ConnectionDirection.All: return [BottomRightCorner, BottomLeftCorner, TopBottomStraight];
-                case ConnectionDirection.BottomLeftRight: return [BottomLeftCorner, BottomRightCorner];
-                case ConnectionDirection.TopBottomLeft: return [BottomLeftCorner, TopBottomStraight];
-                case ConnectionDirection.TopBottomRight: return [BottomRightCorner, TopBottomStraight];
-                case ConnectionDirection.TopBottom: return [TopBottomStraight];
-                case ConnectionDirection.BottomLeft: return [BottomLeftCorner];
-                case ConnectionDirection.BottomRight: return [BottomRightCorner];
-            }
-            break;
-        case ConnectionDirection.Bottom:
-            switch(direction)
-            {
-                case ConnectionDirection.All: return [TopRightCorner, TopLeftCorner, TopBottomStraight];
-                case ConnectionDirection.TopLeftRight: return [TopRightCorner, TopLeftCorner];
-                case ConnectionDirection.TopBottomLeft: return [TopLeftCorner, TopBottomStraight];
-                case ConnectionDirection.TopBottomRight: return [TopRightCorner, TopBottomStraight];
-                case ConnectionDirection.TopBottom: return [TopBottomStraight];
-                case ConnectionDirection.TopLeft: return [TopLeftCorner];
-                case ConnectionDirection.TopRight: return [TopRightCorner];
-            }
-            break;
-        case ConnectionDirection.Left:
-            switch(direction)
-            {
-                case ConnectionDirection.All: return [TopRightCorner, BottomRightCorner, LeftRightStraight];
-                case ConnectionDirection.TopLeftRight: return [TopRightCorner, LeftRightStraight];
-                case ConnectionDirection.BottomLeftRight: return [BottomRightCorner, LeftRightStraight];
-                case ConnectionDirection.TopBottomRight: return [BottomRightCorner, TopRightCorner];
-                case ConnectionDirection.TopRight: return [TopRightCorner];
-                case ConnectionDirection.BottomRight: return [BottomRightCorner];
-                case ConnectionDirection.LeftRight: return [LeftRightStraight];
-            }
-            break;
-        case ConnectionDirection.Right:
-            switch(direction)
-            {
-                case ConnectionDirection.All: return [TopLeftCorner, BottomLeftCorner, LeftRightStraight];
-                case ConnectionDirection.TopLeftRight: return [TopLeftCorner, LeftRightStraight];
-                case ConnectionDirection.BottomLeftRight: return [BottomLeftCorner, LeftRightStraight];
-                case ConnectionDirection.TopBottomLeft: return [TopLeftCorner, BottomLeftCorner];
-                case ConnectionDirection.TopLeft: return [TopLeftCorner];
-                case ConnectionDirection.BottomLeft: return [BottomLeftCorner];
-                case ConnectionDirection.LeftRight: return [LeftRightStraight];
-            }
-            break;
-    }
-    return [];
-    
-}
 
-DecisionPoint CreateDecisionPoint(int x, int y, Queue<char> remainingPossibilities, char[] currentBoardState, ConnectionDirection facing)
-{
-    return new DecisionPoint() { X = x, Y = y, RemainingOptions = remainingPossibilities, StateBeforeDecision = currentBoardState.ToArray(), InitialDirection = facing };
-}
-
-ConnectionDirection GetOtherDirectionForTrace(char trace, ConnectionDirection facing)
-{
-    switch(trace)
+    if (a.Y == b.Y)
     {
-        case BottomRightCorner:
-            switch(facing)
-            {
-                case ConnectionDirection.Top:
-                    return ConnectionDirection.Right;
-                case ConnectionDirection.Left:
-                    return ConnectionDirection.Bottom;
-            }
-            break;
-        case BottomLeftCorner:
-            switch (facing)
-            {
-                case ConnectionDirection.Top:
-                    return ConnectionDirection.Left;
-                case ConnectionDirection.Right:
-                    return ConnectionDirection.Bottom;
-            }
-            break;
-        case TopRightCorner:
-            switch (facing)
-            {
-                case ConnectionDirection.Bottom:
-                    return ConnectionDirection.Right;
-                case ConnectionDirection.Left:
-                    return ConnectionDirection.Top;
-            }
-            break;
-        case TopLeftCorner:
-            switch (facing)
-            {
-                case ConnectionDirection.Bottom:
-                    return ConnectionDirection.Left;
-                case ConnectionDirection.Right:
-                    return ConnectionDirection.Top;
-            }
-            break;
-        case TopBottomStraight:
-            switch(facing)
-            {
-                case ConnectionDirection.Bottom:
-                case ConnectionDirection.Top:
-                    return facing;
-            }
-            break;
-        case LeftRightStraight:
-            switch (facing)
-            {
-                case ConnectionDirection.Left:
-                case ConnectionDirection.Right:
-                    return facing;
-            }
-            break;
-    }
-    throw new InvalidDataException($"Entry direction {facing} invalid for trace {trace}");
-}
-
-bool FixTraceInitialRun(ConnectionDirection direction, int x, int y)
-{
-    // this is only used in the initial run through the grid, don't add traces to the hashset that haven't been visited once yet
-    switch (direction)
-    {
-        case ConnectionDirection.TopRight:
-            mainboard[x + y * lengthX] = TopRightCorner;
-            break;
-        case ConnectionDirection.TopLeft:
-            mainboard[x + y * lengthX] = TopLeftCorner;
-            break;
-        case ConnectionDirection.BottomRight:
-            mainboard[x + y * lengthX] = BottomRightCorner;
-            break;
-        case ConnectionDirection.BottomLeft:
-            mainboard[x + y * lengthX] = BottomLeftCorner;
-            break;
-        case ConnectionDirection.TopBottom:
-            mainboard[x + y * lengthX] = TopBottomStraight;
-            break;
-        case ConnectionDirection.LeftRight:
-            mainboard[x + y * lengthX] = LeftRightStraight;
-            break;
-        default:
-            return false;
-    }
-    if (y > 0)
-    {
-        nodesToRevisit.Add((x, y - 1));
-    }
-    if (x > 0)
-    {
-        nodesToRevisit.Add((x - 1, y));
-    }
-    return true;
-}
-
-bool FixTrace(ConnectionDirection direction, int x, int y)
-{
-    // this is only used in postprocessing, add all connection to the hashset
-    switch (direction)
-    {
-        case ConnectionDirection.TopRight:
-            mainboard[x + y * lengthX] = TopRightCorner;
-            break;
-        case ConnectionDirection.TopLeft:
-            mainboard[x + y * lengthX] = TopLeftCorner;
-            break;
-        case ConnectionDirection.BottomRight:
-            mainboard[x + y * lengthX] = BottomRightCorner;
-            break;
-        case ConnectionDirection.BottomLeft:
-            mainboard[x + y * lengthX] = BottomLeftCorner;
-            break;
-        case ConnectionDirection.TopBottom:
-            mainboard[x + y * lengthX] = TopBottomStraight;
-            break;
-        case ConnectionDirection.LeftRight:
-            mainboard[x + y * lengthX] = LeftRightStraight;
-            break;
-        default:
-            return false;
-    }
-    if (y > 0)
-    {
-        nodesToRevisit.Add((x, y - 1));
-    }
-    if (y < lengthY - 1)
-    {
-        nodesToRevisit.Add((x, y + 1));
-    }
-    if (x > 0)
-    {
-        nodesToRevisit.Add((x - 1, y));
-    }
-    if (x < lengthX - 1)
-    {
-        nodesToRevisit.Add((x + 1, y));
-    }
-    return true;
-}
-
-(ConnectionDirection required, ConnectionDirection possible) GetDirectionsForDamaged(int x, int y)
-{
-    ConnectionDirection required = ConnectionDirection.None;
-    ConnectionDirection possible = ConnectionDirection.None;
-    if (x > 0)
-    {
-        switch (mainboard[x - 1 + (y) * lengthX])
+        if (a.X - b.X == 1)
         {
-            case LeftRightStraight:
-            case BottomRightCorner:
-            case TopRightCorner:
-                required |= ConnectionDirection.Left;
-                possible |= ConnectionDirection.Left;
-                break;
-            case Damaged:
-                possible |= ConnectionDirection.Left;
-                break;
+            fromA = ConnectionDirection.Left;
+            fromB = ConnectionDirection.Right;
+            return true;
+        }
+
+        if (a.X - b.X == -1)
+        {
+            fromA = ConnectionDirection.Right;
+            fromB = ConnectionDirection.Left;
+            return true;
+        }
+
+        return false;
+    }
+
+    return false;
+}
+
+bool IsActiveTraceNode(BoardLocation n) =>
+    !n.IsBlocked && n.RequiredConnections != ConnectionDirection.None;
+
+void PrintBoard()
+{
+    foreach (BoardLocation[] row in BoardLocation.TheBoard)
+    {
+        foreach (BoardLocation location in row)
+        {
+            Console.Write(location.Character);
+        }
+        Console.WriteLine();
+    }
+}
+
+void HandleQueue(Queue<BoardLocation> queue)
+{
+    while (queue.Count > 0)
+    {
+        BoardLocation location = queue.Dequeue();
+        if (location.Set)
+        {
+            if (location.X > 0)
+            {
+                BoardLocation left = BoardLocation.TheBoard[location.Y][location.X - 1];
+                if (!left.Set)
+                {
+                    if ((location.RequiredConnections & ConnectionDirection.Left) == ConnectionDirection.Left)
+                    {
+                        left.AddRequired(ConnectionDirection.Right);
+                    }
+                    else
+                    {
+                        left.RemoveAvailable(ConnectionDirection.Right);
+                    }
+                    if (left.Set)
+                    {
+                        queue.Enqueue(left);
+                    }
+                }
+            }
+            if (location.X < BoardLocation.TheBoard[0].Length - 1)
+            {
+                BoardLocation right = BoardLocation.TheBoard[location.Y][location.X + 1];
+                if (!right.Set)
+                {
+                    if ((location.RequiredConnections & ConnectionDirection.Right) == ConnectionDirection.Right)
+                    {
+                        right.AddRequired(ConnectionDirection.Left);
+                    }
+                    else
+                    {
+                        right.RemoveAvailable(ConnectionDirection.Left);
+                    }
+                    if (right.Set)
+                    {
+                        queue.Enqueue(right);
+                    }
+                }
+            }
+            if (location.Y > 0)
+            {
+                BoardLocation top = BoardLocation.TheBoard[location.Y - 1][location.X];
+                if (!top.Set)
+                {
+                    if ((location.RequiredConnections & ConnectionDirection.Top) == ConnectionDirection.Top)
+                    {
+                        top.AddRequired(ConnectionDirection.Bottom);
+                    }
+                    else
+                    {
+                        top.RemoveAvailable(ConnectionDirection.Bottom);
+                    }
+                    if (top.Set)
+                    {
+                        queue.Enqueue(top);
+                    }
+                }
+            }
+            if (location.Y < BoardLocation.TheBoard.Length - 1)
+            {
+                BoardLocation bottom = BoardLocation.TheBoard[location.Y + 1][location.X];
+                if (!bottom.Set)
+                {
+                    if ((location.RequiredConnections & ConnectionDirection.Bottom) == ConnectionDirection.Bottom)
+                    {
+                        bottom.AddRequired(ConnectionDirection.Top);
+                    }
+                    else
+                    {
+                        bottom.RemoveAvailable(ConnectionDirection.Top);
+                    }
+                    if (bottom.Set)
+                    {
+                        queue.Enqueue(bottom);
+                    }
+                }
+            }
         }
     }
-    if (x < lengthX - 1)
-    {
-        switch (mainboard[x + 1 + (y) * lengthX])
-        {
-            case LeftRightStraight:
-            case BottomLeftCorner:
-            case TopLeftCorner:
-                required |= ConnectionDirection.Right;
-                possible |= ConnectionDirection.Right;
-                break;
-            case Damaged:
-                possible |= ConnectionDirection.Right;
-                break;
-        }
-    }
-    if (y > 0)
-    {
-        switch (mainboard[x + (y - 1) * lengthX])
-        {
-            case TopBottomStraight:
-            case BottomRightCorner:
-            case BottomLeftCorner:
-                required |= ConnectionDirection.Top;
-                possible |= ConnectionDirection.Top;
-                break;
-            case Damaged:
-                possible |= ConnectionDirection.Top;
-                break;
-        }
-    }
-    if (y < lengthY - 1)
-    {
-        switch (mainboard[x + (y + 1) * lengthX])
-        {
-            case TopBottomStraight:
-            case TopRightCorner:
-            case TopLeftCorner:
-                required |= ConnectionDirection.Bottom;
-                possible |= ConnectionDirection.Bottom;
-                break;
-            case Damaged:
-                possible |= ConnectionDirection.Bottom;
-                break;
-        }
-    }
-    return (required, possible);
 }
 
-
-void PrintCost()
+void AddInitialToQueue()
 {
-    long printCost = 0;
-    for (int y = 0; y < lengthY; y++)
+    for (int y = 0; y < BoardLocation.TheBoard.Length; y++)
     {
-        for (int x = 0; x < lengthX; x++)
+        for (int x = 0; x < BoardLocation.TheBoard[y].Length; x++)
         {
-            long basePrintTime = mainboard[x + y * lengthX] switch
+            if (BoardLocation.TheBoard[y][x].Set)
             {
-                TopBottomStraight => 2,
-                LeftRightStraight => 3,
-                BottomRightCorner => 5,
-                BottomLeftCorner => 7,
-                TopRightCorner => 11,
-                TopLeftCorner => 13,
-                _ => 0
-            };
-            if (basePrintTime == 0)
-            {
-                continue;
+                queue.Enqueue(BoardLocation.TheBoard[y][x]);
             }
-            long positionFactor = (1 + x * 1000 + y);
-            long printCostThisTile = basePrintTime * positionFactor;
-            printCost += printCostThisTile;
         }
     }
-    Console.WriteLine(printCost);
+}
+
+void EliminateBorders()
+{
+    for (int i = 0; i < BoardLocation.TheBoard.Length; i++)
+    {
+        BoardLocation.TheBoard[i][0].RemoveAvailable(ConnectionDirection.Left);
+        queue.Enqueue(BoardLocation.TheBoard[i][0]);
+        BoardLocation.TheBoard[i][BoardLocation.TheBoard[0].Length - 1].RemoveAvailable(ConnectionDirection.Right);
+        queue.Enqueue(BoardLocation.TheBoard[i][BoardLocation.TheBoard[0].Length - 1]);
+    }
+    for (int i = 0; i < BoardLocation.TheBoard[0].Length; i++)
+    {
+        BoardLocation.TheBoard[0][i].RemoveAvailable(ConnectionDirection.Top);
+        queue.Enqueue(BoardLocation.TheBoard[0][i]);
+        BoardLocation.TheBoard[BoardLocation.TheBoard.Length - 1][i].RemoveAvailable(ConnectionDirection.Bottom);
+        queue.Enqueue(BoardLocation.TheBoard[BoardLocation.TheBoard.Length - 1][i]);
+    }
 }
