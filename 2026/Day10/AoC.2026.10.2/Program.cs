@@ -1,4 +1,5 @@
 ﻿using AoC._2026._10._2;
+using System.Text;
 using Path = AoC._2026._10._2.Path;
 string[] input = File.ReadAllLines("input.txt");
 
@@ -21,18 +22,20 @@ if(regiondDefinition.Count != 0)
     regions.Add(CreateRegion(regiondDefinition));
 }
 
-long totalCost = 1;
+long result = 1;
 foreach (Region region in regions)
 {
-    long totalCostForRegion = 0;
+    List<string> instructions = new List<string>();
     foreach (Node robot in region.Robots)
     {
         Node shelter = region.SheltersByRobot[robot];
-        totalCostForRegion += FindShortestPath(robot, shelter);
+        instructions.Add(FindShortestPath(robot, shelter));
     }
-    totalCost *= totalCostForRegion;
+    string instruction = FindCommonInstructions(region, instructions.ToArray());
+    result *= instruction.Length;
 }
-Console.WriteLine(totalCost);
+
+Console.WriteLine(result);
 
 Region CreateRegion(List<string> regiondDefinition)
 {
@@ -55,6 +58,7 @@ Region CreateRegion(List<string> regiondDefinition)
                 case '@':
                     regionGrid[y][x] = new Node() { Type = NodeType.Robot};
                     result.Robots.Add((Node)regionGrid[y][x]);
+                    result.RobotPositions.Add((y, x));
                     robotLocations.Add((y, x));
                     break;
                 case '.':
@@ -95,6 +99,7 @@ Region CreateRegion(List<string> regiondDefinition)
         Node robot = (Node)regionGrid[robotLocation.y][robotLocation.x];
         result.SheltersByRobot[robot] = BuildGraph(regionGrid, robotLocation);
     }
+    result.TheGrid = regionGrid;
     return result;
 }
 
@@ -149,6 +154,8 @@ Node BuildGraph(IRegionLocation[][] regionGrid, (int y, int x) robotLocation)
 
             currentNode.ConnectedPaths.Add(path);
 
+            StringBuilder instructions = new();
+
             int pathY = location.y + dy;
             int pathX = location.x + dx;
 
@@ -157,10 +164,32 @@ Node BuildGraph(IRegionLocation[][] regionGrid, (int y, int x) robotLocation)
 
             while (true)
             {
+                instructions.Append((pathY - previousY, pathX - previousX) switch
+                {
+                    (-1, 0) => 'U',
+                    (1, 0) => 'D',
+                    (0, -1) => 'L',
+                    (0, 1) => 'R',
+                    _ => throw new InvalidDataException("Invalid direction")
+                });
+
                 if (regionGrid[pathY][pathX] is Node { Type: not NodeType.Path } nextNode)
                 {
                     path.ConnectedNodes.Add(nextNode);
                     nextNode.ConnectedPaths.Add(path);
+
+                    string forward = instructions.ToString();
+                    string backward = new(forward.Reverse().Select(c => c switch
+                    {
+                        'U' => 'D',
+                        'D' => 'U',
+                        'L' => 'R',
+                        'R' => 'L',
+                        _ => throw new InvalidDataException("Invalid instruction")
+                    }).ToArray());
+
+                    path.InstructionsToTravers.Add((currentNode, nextNode), forward);
+                    path.InstructionsToTravers.Add((nextNode, currentNode), backward);
 
                     nodesToProcess.Enqueue((pathY, pathX));
 
@@ -207,30 +236,173 @@ Node BuildGraph(IRegionLocation[][] regionGrid, (int y, int x) robotLocation)
     }
 }
 
-long FindShortestPath(Node start, Node end)
+string FindShortestPath(Node start, Node end)
 {
     PriorityQueue<Node, long> queue = new();
     queue.Enqueue(start, 0);
-    Node? currentNode;
+
     HashSet<Node> visitedNodes = [];
     Dictionary<Node, long> traversalCosts = new()
     {
         [start] = 0
     };
-    while (queue.TryDequeue(out currentNode, out long traveledCost) && !Equals(currentNode, end))
+    Dictionary<Node, string> instructions = new()
+    {
+        [start] = string.Empty
+    };
+
+    while (queue.TryDequeue(out Node? currentNode, out long traveledCost))
     {
         if (!visitedNodes.Add(currentNode))
-        {
             continue;
-        }
-        foreach ((Node nextNode, long cost) in currentNode.ConnectedPaths.Select(p => (p.ConnectedNodes.First(n => !n.Equals(currentNode)), p.Length + 1)))
+
+        if (ReferenceEquals(currentNode, end))
+            return instructions[currentNode];
+
+        foreach (Path path in currentNode.ConnectedPaths)
         {
-            if (!visitedNodes.Contains(nextNode) && (!traversalCosts.TryGetValue(nextNode, out long traversalCost) || traversalCost > traveledCost + cost))
+            Node nextNode = path.ConnectedNodes.First(
+                n => !ReferenceEquals(n, currentNode));
+
+            long newCost = traveledCost + path.Length + 1;
+
+            if (visitedNodes.Contains(nextNode) ||
+                (traversalCosts.TryGetValue(nextNode, out long oldCost) &&
+                 oldCost <= newCost))
             {
-                long newPriority = traversalCosts[nextNode] = traveledCost + cost;
-                queue.Enqueue(nextNode, newPriority);
+                continue;
             }
+
+            traversalCosts[nextNode] = newCost;
+
+            instructions[nextNode] =
+                instructions[currentNode] +
+                path.InstructionsToTravers[(currentNode, nextNode)];
+
+            queue.Enqueue(nextNode, newCost);
         }
     }
-    return traversalCosts[end];
+
+    throw new InvalidDataException("No route to shelter found.");
+}
+
+string FindCommonInstructions(Region region, string[] robotInstructions)
+{
+    PriorityQueue<SearchState, long> queue = new();
+
+    SearchState initialState = new()
+    {
+        RobotLocations = [.. region.RobotPositions],
+        RemainingInstructionsPerRobot = [.. robotInstructions],
+        CurrentInstructionSet = string.Empty
+    };
+
+    queue.Enqueue(initialState, GetPriority(initialState));
+
+    Dictionary<string, long> bestCosts = new()
+    {
+        [GetStateKey(initialState)] = 0
+    };
+
+    while (queue.TryDequeue(out SearchState? state, out long priority))
+    {
+        long currentCost = state.CurrentInstructionSet.Length;
+        string stateKey = GetStateKey(state);
+
+        if (bestCosts[stateKey] < currentCost)
+            continue;
+
+        if (state.RemainingInstructionsPerRobot.All(string.IsNullOrEmpty))
+            return state.CurrentInstructionSet;
+
+        foreach (char instruction in new[] { 'U', 'D', 'L', 'R' })
+        {
+            SearchState nextState = GetNextState(region, state, instruction);
+
+            string nextKey = GetStateKey(nextState);
+            long nextCost = nextState.CurrentInstructionSet.Length;
+
+            if (bestCosts.TryGetValue(nextKey, out long bestCost) &&
+                bestCost <= nextCost)
+                continue;
+
+            bestCosts[nextKey] = nextCost;
+            queue.Enqueue(nextState, GetPriority(nextState));
+        }
+    }
+
+    throw new InvalidDataException("No common instruction set found.");
+}
+
+string GetStateKey(SearchState state)
+{
+    return string.Join("|",
+        state.RobotLocations.Select(p => $"{p.y},{p.x}"));
+}
+
+long GetPriority(SearchState state)
+{
+    return state.CurrentInstructionSet.Length +
+        state.RemainingInstructionsPerRobot.Max(i => (long)i.Length);
+}
+
+SearchState GetNextState(
+    Region region,
+    SearchState currentState,
+    char instruction)
+{
+    SearchState nextState = new()
+    {
+        CurrentInstructionSet = currentState.CurrentInstructionSet + instruction,
+        RobotLocations = new (int y, int x)[currentState.RobotLocations.Length],
+        RemainingInstructionsPerRobot = new string[currentState.RemainingInstructionsPerRobot.Length]
+    };
+
+    for (int i = 0; i < currentState.RobotLocations.Length; i++)
+    {
+        (int y, int x) location = currentState.RobotLocations[i];
+        string remaining = currentState.RemainingInstructionsPerRobot[i];
+
+        (int dy, int dx) = instruction switch
+        {
+            'U' => (-1, 0),
+            'D' => (1, 0),
+            'L' => (0, -1),
+            'R' => (0, 1),
+            _ => throw new InvalidDataException("Invalid instruction")
+        };
+
+        int nextY = location.y + dy;
+        int nextX = location.x + dx;
+
+        if (region.TheGrid[nextY][nextX] is Crystal)
+        {
+            nextState.RobotLocations[i] = location;
+            nextState.RemainingInstructionsPerRobot[i] = remaining;
+            continue;
+        }
+
+        nextState.RobotLocations[i] = (nextY, nextX);
+
+        if (remaining.Length > 0 && remaining[0] == instruction)
+        {
+            nextState.RemainingInstructionsPerRobot[i] = remaining[1..];
+        }
+        else
+        {
+            char reverseInstruction = instruction switch
+            {
+                'U' => 'D',
+                'D' => 'U',
+                'L' => 'R',
+                'R' => 'L',
+                _ => throw new InvalidDataException("Invalid instruction")
+            };
+
+            nextState.RemainingInstructionsPerRobot[i] =
+                reverseInstruction + remaining;
+        }
+    }
+
+    return nextState;
 }
