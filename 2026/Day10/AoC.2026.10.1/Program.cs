@@ -1,5 +1,4 @@
 ﻿using AoC._2026._10._1;
-using System.Xml.Linq;
 using Path = AoC._2026._10._1.Path;
 string[] input = File.ReadAllLines("input.txt");
 
