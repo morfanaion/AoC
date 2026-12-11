@@ -1,6 +1,6 @@
 ﻿using System.Text.RegularExpressions;
 
-namespace AoC._2026._11._1
+namespace AoC._2026._11._2
 {
     internal static partial class RegexHelper
     {

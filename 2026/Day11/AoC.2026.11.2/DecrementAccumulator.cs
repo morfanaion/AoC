@@ -1,22 +1,34 @@
-﻿namespace AoC._2026._11._1
+﻿namespace AoC._2026._11._2
 {
-    internal class DecrementAccumulator(long decrementionValue, Func<long, bool> checkCondition) : IAccumulator
+    internal class DecrementAccumulator(long decrementionValue, AccumulatorCondition condition) : IAccumulator
     {
         public long DecrementionValue { get; } = decrementionValue;
-        public Func<long, bool> CheckCondition { get; } = checkCondition;
+        AccumulatorCondition Condition { get; } = condition;
+        public Func<long, bool> CheckCondition { get; } = condition.Evaluate;
         public long GetNewValue(long oldValue) => CheckCondition(oldValue) ? DecrementionValue - oldValue : oldValue;
 
-        public IEnumerable<long> GetPossibleInputValues(long output)
+        public IEnumerable<(long lowBound, long highBound)> GetInputRanges((long lowBound, long highBound) range)
         {
-            if (!CheckCondition(output))
+            if (range.lowBound > range.highBound)
+                yield break;
+
+            if (Condition.Operator == ConditionOperator.None)
             {
-                yield return output;
+                yield return (
+                    lowBound: DecrementionValue - range.highBound,
+                    highBound: DecrementionValue - range.lowBound); 
+                yield break;
             }
-            long originalValueIfCalculated = DecrementionValue - output;
-            if (CheckCondition(originalValueIfCalculated))
-            {
-                yield return originalValueIfCalculated;
-            }
+
+            var shifted = (
+                lowBound: DecrementionValue - range.highBound,
+                highBound: DecrementionValue - range.lowBound
+            );
+            if (Condition.Clamp(shifted, whenTrue: true) is { } trueRange)
+                yield return trueRange;
+
+            if (Condition.Clamp(range, whenTrue: false) is { } falseRange)
+                yield return falseRange;
         }
     }
 }

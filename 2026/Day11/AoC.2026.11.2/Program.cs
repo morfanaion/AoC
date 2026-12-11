@@ -1,4 +1,4 @@
-﻿using AoC._2026._11._1;
+﻿using AoC._2026._11._2;
 using System.Text.RegularExpressions;
 
 List<IAccumulator> accumulators = new List<IAccumulator>();
@@ -22,42 +22,70 @@ foreach (string line in File.ReadAllLines("input.txt"))
     }
 }
 long startValue = 2026;
-Dictionary<(int id, long outputValue), long> cache = new Dictionary<(int id, long outputValue), long>();
 
-Console.WriteLine(countSolutions(accumulators.Count - 1, startValue));
+Console.WriteLine(CalculateNumStartValues(accumulators, startValue));
+//Console.WriteLine(countSolutions(accumulators.Count - 1, startValue));
 
-Func<long, bool> GetComparer(Match match)
+AccumulatorCondition GetComparer(Match match)
 {
     switch(match.Groups["comparer"].Value)
     {
         case "<":
             long lesserThanValue = long.Parse(match.Groups["compareValue"].Value);
-            return value => value < lesserThanValue;
+            return new AccumulatorCondition(ConditionOperator.LessThan, lesserThanValue);
         case ">":
             long greatedThanValue = long.Parse(match.Groups["compareValue"].Value);
-            return value => value > greatedThanValue;
+            return new AccumulatorCondition(ConditionOperator.GreaterThan, greatedThanValue);
         default:
-            return _ => true;
+            return new AccumulatorCondition(ConditionOperator.None, 0);
     }
 }
 
-long countSolutions(int id, long outputValue)
+long CalculateNumStartValues(List<IAccumulator> accumulators, long startValue)
 {
-    if(!cache.TryGetValue((id, outputValue), out long count))
+    List<IAccumulator> reversedAccumulators = [.. accumulators];
+    reversedAccumulators.Reverse();
+    List<(long lowBound, long highBound)> currentRanges = [(startValue, startValue)];
+    List<(long lowBound, long highBound)> resultingRanges = new List<(long lowBound, long highBound)>();
+    foreach (IAccumulator accumalator in reversedAccumulators)
     {
-        count = 0;
-        foreach(long inputValue in accumulators[id].GetPossibleInputValues(outputValue))
+        foreach ((long lowBound, long highBound) range in currentRanges)
         {
-            if(id > 0)
-            {
-                count += countSolutions(id - 1, inputValue);
-            }
-            else
-            {
-                count++;
-            }
+            resultingRanges.AddRange(accumalator.GetInputRanges(range));
         }
-        cache[(id, outputValue)] = count;
+        currentRanges = MergeRanges(resultingRanges);
+        resultingRanges.Clear();
+    }
+    long count = 0;
+    foreach (var range in currentRanges)
+    {
+        count += range.highBound - range.lowBound + 1;
     }
     return count;
+}
+
+List<(long lowBound, long highBound)> MergeRanges(List<(long lowBound, long highBound)> resultingRanges)
+{
+    if (resultingRanges.Count == 0)
+        return new List<(long lowBound, long highBound)>();
+
+    resultingRanges.Sort((a, b) => a.lowBound.CompareTo(b.lowBound));
+    List<(long lowBound, long highBound)> mergedRanges = new List<(long lowBound, long highBound)>();
+    (long lowBound, long highBound) currentRange = resultingRanges[0];
+
+    for (int i = 1; i < resultingRanges.Count; i++)
+    {
+        var range = resultingRanges[i];
+        if (range.lowBound <= currentRange.highBound + 1)
+        {
+            currentRange.highBound = Math.Max(currentRange.highBound, range.highBound);
+        }
+        else
+        {
+            mergedRanges.Add(currentRange);
+            currentRange = range;
+        }
+    }
+    mergedRanges.Add(currentRange);
+    return mergedRanges;
 }
